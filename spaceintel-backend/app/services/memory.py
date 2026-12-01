@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 from typing import Optional
 from app.services.cache import redis_client
 from app.core.database import SessionLocal
+from app.services.evidence import safe_history_answer
 from sqlalchemy import text
 
 HISTORY_TTL = 3600
@@ -247,7 +248,7 @@ def get_session_messages(user_id: str, session_id: str) -> list:
         return [
             {
                 "question":   r[0],
-                "answer":     r[1],
+                "answer":     safe_history_answer(r[1]),
                 "created_at": _isoformat(r[2])
             }
             for r in result

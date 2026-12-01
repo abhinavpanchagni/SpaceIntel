@@ -2,6 +2,7 @@ from groq import Groq
 from app.core.config import settings
 from app.services.hybrid_search import hybrid_search
 from app.services.reranker import rerank_chunks
+from app.services.evidence import supported_passages
 
 client = Groq(api_key=settings.GROQ_API_KEY)
 
@@ -34,38 +35,8 @@ def is_clean_text(text: str) -> bool:
     return readable / len(text) >= 0.9 and "\ufffd" not in text
 
 def generate_answer(question: str, chunks: list, max_tokens: int = 1024) -> tuple[str, list]:
-    relevant_chunks = [c for c in chunks if is_clean_text(c["chunk"]["text"])]
-    if not relevant_chunks:
-        return "No relevant documents found. Please upload space research documents first.", []
-
-    context = "\n\n".join(
-        f"[{c['chunk'].get('filename', 'unknown.pdf')}, Page {c['chunk']['page_number']}]: {c['chunk']['text']}"
-        for c in relevant_chunks
-    )
-    prompt = f"""You are SpaceIntel, an AI assistant for space research documents.
-Answer only from the document context. If the context does not support an answer, say so.
-
-Context:
-{context}
-
-Question: {question}
-
-Answer:"""
-    response = client.chat.completions.create(
-        model=settings.GROQ_MODEL,
-        messages=[{"role": "user", "content": prompt}],
-        temperature=0.2,
-        max_tokens=max_tokens,
-    )
-    sources = [
-        {
-            "page_number": c["chunk"]["page_number"],
-            "text": c["chunk"]["text"][:200],
-            "filename": c["chunk"].get("filename", "unknown.pdf"),
-        }
-        for c in relevant_chunks
-    ]
-    return response.choices[0].message.content or "", sources
+    result = supported_passages(question, chunks)
+    return result["answer"], result["sources"]
 
 
 def answer_question(question: str, top_k: int = 5, user_id: str = None) -> dict:

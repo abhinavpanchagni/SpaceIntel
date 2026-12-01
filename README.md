@@ -1,6 +1,6 @@
 # SpaceIntel
 
-SpaceIntel is an AI-powered workspace for space research. Users can upload mission PDFs, ask questions in chat, inspect evidence sources, verify claims, summarize and compare documents, and keep persistent conversation history.
+SpaceIntel is a workspace for searching space research PDFs. Chat displays passages from uploaded documents with page citations and withholds answers when it cannot find relevant evidence. Source matching does not independently verify a document's real-world accuracy.
 
 This README explains how the app works functionally, what each feature does, and how to run it locally.
 
@@ -13,9 +13,9 @@ Instead of manually reading hundreds of pages, users can:
 1. Upload PDF reports, papers, mission briefs, and technical documents.
 2. Let the backend extract text, split into chunks, and index those chunks.
 3. Ask natural-language questions.
-4. Receive streamed answers grounded in retrieved document context.
+4. Receive cited passages from uploaded documents.
 5. Inspect source snippets and jump to the exact PDF page.
-6. Run fact-checking over generated claims.
+6. See only source passages that were selected from the retrieved text.
 7. Save sessions automatically and return to them later.
 
 ## Functional Modules
@@ -31,12 +31,12 @@ Instead of manually reading hundreds of pages, users can:
 Upload flow:
 
 1. User uploads a PDF.
-2. Backend validates file type and stores it under a user-specific safe filename.
+2. Backend validates the PDF and stores its bytes in PostgreSQL under the authenticated user.
 3. Text is extracted from the PDF.
 4. Extracted text is chunked into retrieval-friendly segments.
 5. Chunks are tagged with metadata (user_id, filename, page number).
 6. Chunks are embedded and stored in Upstash Vector; PDF bytes and searchable text are persisted in PostgreSQL.
-7. Document metadata is added to manifest storage.
+7. Document metadata is stored in PostgreSQL.
 
 Result:
 
@@ -56,10 +56,9 @@ Per-question runtime behavior:
 5. Query classification: Question is routed through an AI agent that classifies it as Simple, Complex, Comparison, or Summary type.
 6. Hybrid retrieval: Runs dual search using dense vector embeddings + BM25 lexical matching across indexed documents.
 7. Reranking: Results are reranked using Cohere to improve relevance.
-8. LLM generation: Response is generated using Groq-hosted LLM and streamed token-by-token to client.
-9. Session memory: Latest turns are cached in Redis and persisted in PostgreSQL for context.
-10. Fact-checking: Generated claims are automatically extracted and verified against retrieved chunks.
-11. Client delivery: Final payload includes answer, sources, fact-check results, session_id.
+8. Evidence selection: Only passages present in retrieved document text are sent to the client. If none are relevant, the app abstains.
+9. Session memory: Latest turns are cached in Redis and persisted in PostgreSQL.
+10. Client delivery: The response includes document passages, page sources, and session_id.
 
 ### 4. Query Classification and Routing (Agent System)
 
@@ -70,7 +69,7 @@ The query classification system intelligently routes questions to the most appro
 - **Comparison queries**: Questions asking to compare two or more documents or concepts
 - **Summary queries**: Requests to summarize document content or key findings
 
-The agent evaluates each question and selects the optimal retrieval and generation parameters, improving both speed and answer quality.
+The agent classifies the question and selects retrieval parameters. Displayed factual text comes from the uploaded documents.
 
 ### 5. Source Transparency
 
@@ -78,11 +77,11 @@ The agent evaluates each question and selects the optimal retrieval and generati
 - Source entries include filename, page number, and a snippet preview.
 - Clicking a source opens the PDF directly to the cited page.
 
-### 6. Fact-Check Layer
+### 6. Evidence Display
 
-- The app extracts factual claims from generated output.
-- Each claim is evaluated against retrieved context.
-- UI displays claim verdicts (supported or unsupported) for transparency.
+- Answers use passages selected from retrieved PDFs and cite their filename and page.
+- If a relevant passage is unavailable, the app says it cannot support an answer.
+- Earlier chat answers generated before this policy are hidden from history until the user asks again.
 
 ### 7. Session Memory And History
 
@@ -103,7 +102,7 @@ The library supports:
 
 ### 9. Multi-Language Support
 
-SpaceIntel supports 7 languages for both document processing and responses:
+SpaceIntel supports 7 languages in its interface:
 
 - **English** (en)
 - **Hindi** (hi) - Devanagari script
@@ -115,9 +114,9 @@ SpaceIntel supports 7 languages for both document processing and responses:
 
 Features:
 - Users can set language preference in profile settings.
-- Responses are generated and streamed in the user's preferred language.
+- Source passages are shown in their original document language to preserve their wording.
 - Topic guardrail messages are localized for each language.
-- Document summaries and comparisons respect language preferences.
+- Summaries and comparisons show cited document excerpts.
 
 ### 10. News Feed And Translation
 
@@ -133,7 +132,7 @@ The News page provides real-time space news updates:
 Chat conversations can be exported as professional PDF reports:
 
 - **Export endpoint**: Users can export a conversation session as a formatted PDF.
-- **Report contents**: Includes full Q&A pairs, sources, fact-check results, and timestamps.
+- **Report contents**: Includes Q&A pairs, cited document sources, and timestamps.
 - **Formatting**: Reports are generated with proper styling and pagination.
 - **Download ready**: Users can download reports for archival, sharing, or offline reference.
 
@@ -181,7 +180,7 @@ Settings currently include:
 2. Open Upload and index one or more PDFs.
 3. Open Library to validate metadata and optionally summarize.
 4. Open Chat and ask mission-specific questions.
-5. Expand sources and fact-check panels to validate responses.
+5. Expand source and document-passage panels to inspect the cited PDF text.
 6. Return later and continue from saved session history.
 7. Use Profile settings to adjust reading and response behavior.
 

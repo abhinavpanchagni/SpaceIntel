@@ -111,7 +111,7 @@ class ApiSmokeTests(unittest.TestCase):
             self.assertEqual(closed.exception.code, 1008)
 
     def test_query_agent_modes(self):
-        from app.services import agent, hybrid_search, reranker, qa_service, summarizer, comparator
+        from app.services import agent, hybrid_search, reranker
 
         self.client.post("/auth/register", json={
             "email": "agent-smoke@example.com", "username": "agent-smoke", "password": "securepass",
@@ -125,29 +125,18 @@ class ApiSmokeTests(unittest.TestCase):
             "text": "The satellite was launched into orbit.",
             "page_number": 1, "chunk_index": 0, "filename": "doc.pdf", "user_id": "2",
         }, "score": 1.0}]
-        answer = SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content="Document answer"))])
-
         with patch.object(hybrid_search, "hybrid_search", return_value=chunks) as search, \
                 patch.object(reranker, "rerank_chunks", return_value=chunks), \
-                patch.object(qa_service, "client") as qa_client, \
-                patch.object(summarizer, "llm") as summary_llm, \
-                patch.object(comparator, "llm") as comparison_llm, \
                 patch.object(agent, "llm") as agent_llm:
-            qa_client.chat.completions.create.return_value = answer
-            summary_llm.invoke.return_value = SimpleNamespace(content="Document summary")
-            comparison_llm.invoke.return_value = SimpleNamespace(content="Document comparison")
-            for category, expected in [
-                ("SIMPLE", "Document answer"),
-                ("SUMMARY", "Document summary"),
-                ("COMPARISON", "Document comparison"),
-            ]:
+            for category in ("SIMPLE", "SUMMARY", "COMPARISON"):
                 with self.subTest(category=category):
                     agent_llm.invoke.return_value = SimpleNamespace(content=category)
                     response = self.client.post("/query/ask", headers=headers, json={
-                        "question": "Explain this space mission", "filename": "doc.pdf",
+                        "question": "Explain the satellite in orbit", "filename": "doc.pdf",
                     })
                     self.assertEqual(response.status_code, 200, response.text)
-                    self.assertEqual(response.json()["answer"], expected)
+                    self.assertIn("The satellite was launched into orbit.", response.json()["answer"])
+                    self.assertIn("Source: doc.pdf, page 1", response.json()["answer"])
             self.assertTrue(all(call.kwargs.get("filename") == "doc.pdf" for call in search.call_args_list))
 
     def test_authenticated_websocket_stream(self):
@@ -165,7 +154,6 @@ class ApiSmokeTests(unittest.TestCase):
             "text": "This satellite studies Earth from orbit.",
             "page_number": 1, "chunk_index": 0, "filename": "doc.pdf", "user_id": "3",
         }, "score": 1.0}]
-        model_chunk = SimpleNamespace(choices=[SimpleNamespace(delta=SimpleNamespace(content="Answer text"))])
         strategy = {"top_k": 3, "rerank_k": 3, "max_tokens": 512, "label": "Quick Answer", "category": "SIMPLE"}
 
         with patch.object(stream, "get_history", return_value=[]), \
@@ -174,20 +162,23 @@ class ApiSmokeTests(unittest.TestCase):
                 patch.object(stream, "classify_node", return_value={"strategy": strategy}), \
                 patch.object(stream, "hybrid_search", return_value=chunks) as search, \
                 patch.object(stream, "rerank_chunks", return_value=chunks), \
-                patch.object(stream, "client") as model_client, \
                 patch.object(stream, "save_turn") as save, \
-                patch.object(stream, "fact_check_answer", return_value=[]), \
                 patch.object(stream, "set_cached_response"):
-            model_client.chat.completions.create.return_value = iter([model_chunk])
             with self.client.websocket_connect("/ws/ask") as websocket:
                 websocket.send_json({
                     "question": "Explain this space satellite", "token": token,
                     "filename": "doc.pdf", "language": "en",
                 })
                 self.assertEqual(websocket.receive_json()["type"], "strategy")
-                message = websocket.receive_json()
-                self.assertEqual((message["type"], message["content"]), ("token", "Answer text"))
-                done = websocket.receive_json()
+                tokens = []
+                while True:
+                    message = websocket.receive_json()
+                    if message["type"] == "done":
+                        done = message
+                        break
+                    self.assertEqual(message["type"], "token")
+                    tokens.append(message["content"])
+                self.assertIn("This satellite studies Earth from orbit.", "".join(tokens))
                 self.assertEqual(done["type"], "done")
                 self.assertEqual(done["sources"][0]["filename"], "doc.pdf")
                 self.assertTrue(done["session_id"])

@@ -4,7 +4,7 @@ import hashlib
 from app.core.config import settings
 
 redis_client = redis.Redis.from_url(settings.REDIS_URL, decode_responses=True)
-CACHE_KEY_VERSION = "lang-lock-v2"
+CACHE_KEY_VERSION = "evidence-only-v1"
 
 # Keep internal alias so existing function calls don't break
 r = redis_client

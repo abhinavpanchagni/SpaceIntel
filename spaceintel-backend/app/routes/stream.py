@@ -4,7 +4,7 @@ from app.services.reranker import rerank_chunks
 from app.services.qa_service import is_space_related
 from app.services.cache import get_cached_response, set_cached_response, check_rate_limit
 from app.services.agent import classify_node, AgentState
-from app.services.fact_checker import fact_check_answer
+from app.services.evidence import supported_passages
 from app.services.memory import get_history, save_turn, generate_session_id
 from app.core.security import decode_token
 from app.core.config import settings
@@ -434,62 +434,19 @@ async def websocket_ask(websocket: WebSocket):
                 }))
                 continue
 
-            # Build prompt with history
-            prompt = build_history_prompt(
-                chat_history,
-                question,
-                context,
-                preferred_language,
-                response_length,
-            )
-            max_tokens, preferred_temperature = resolve_generation_preferences(
-                response_length,
-                strategy["max_tokens"],
-            )
-
-            # Stream tokens
-            full_answer = ""
-            if preferred_language == "en":
-                stream = client.chat.completions.create(
-                    model=settings.GROQ_MODEL,
-                    messages=[{"role": "user", "content": prompt}],
-                    temperature=preferred_temperature,
-                    max_tokens=max_tokens,
-                    stream=True
-                )
-
-                for chunk in stream:
-                    delta = chunk.choices[0].delta.content
-                    if delta:
-                        full_answer += delta
-                        await websocket.send_text(json.dumps({
-                            "type":    "token",
-                            "content": delta
-                        }))
-            else:
-                completion = client.chat.completions.create(
-                    model=settings.GROQ_MODEL,
-                    messages=[{"role": "user", "content": prompt}],
-                    temperature=preferred_temperature,
-                    max_tokens=max_tokens,
-                    stream=False
-                )
-                generated = (completion.choices[0].message.content or "").strip()
-                full_answer = enforce_answer_language(generated, preferred_language, max_tokens)
-
-                for idx in range(0, len(full_answer), 80):
-                    delta = full_answer[idx:idx + 80]
-                    await websocket.send_text(json.dumps({
-                        "type": "token",
-                        "content": delta
-                    }))
+            # Check source text before sending any answer content.
+            verified = supported_passages(question, relevant_chunks)
+            full_answer = verified["answer"]
+            sources = verified["sources"]
+            fact_results = verified["fact_check"]
+            for idx in range(0, len(full_answer), 80):
+                await websocket.send_text(json.dumps({
+                    "type": "token", "content": full_answer[idx:idx + 80]
+                }))
 
             # Persist turn to Redis + PostgreSQL via memory service
             if user_id:
                 save_turn(user_id, question, full_answer, session_id=session_id)
-
-            # Fact check
-            fact_results = fact_check_answer(full_answer, relevant_chunks)
 
             # Cache result
             set_cached_response(

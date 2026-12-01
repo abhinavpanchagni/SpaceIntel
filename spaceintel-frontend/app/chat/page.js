@@ -79,37 +79,23 @@ function StarField() {
 
 function FactCheckPanel({ facts, fontSize, metaFontSize }) {
   const [expanded, setExpanded] = useState(false);
-  if (!facts || facts.length === 0) return null;
-  const unsupported = facts.filter((f) => !f.supported).length;
+  const supported = (facts || []).filter((fact) => fact.supported);
+  if (supported.length === 0) return null;
   return (
     <div className="mt-3">
       <button onClick={() => setExpanded(!expanded)}
         className="flex items-center gap-2 text-xs transition-colors"
-        style={{
-          fontFamily: "JetBrains Mono, monospace",
-          color: unsupported > 0 ? "#ff5252" : "#00e676",
-          fontSize: metaFontSize,
-        }}>
-        <span>{expanded ? "▼" : "▶"}</span>
-        <span className="tracking-widest">
-          FACT CHECK · {unsupported > 0 ? `${unsupported} UNVERIFIED` : "ALL VERIFIED"}
-        </span>
+        style={{ fontFamily: "JetBrains Mono, monospace", color: "#00e676", fontSize: metaFontSize }}>
+        <span>{expanded ? "v" : ">"}</span>
+        <span className="tracking-widest">DOCUMENT PASSAGES</span>
       </button>
       {expanded && (
         <div className="mt-2 space-y-1.5">
-          {facts.map((fact, i) => (
+          {supported.map((fact, i) => (
             <div key={i} className="flex items-start gap-3 px-3 py-2 rounded-lg"
-              style={{
-                background: fact.supported ? "rgba(0,230,118,0.05)" : "rgba(255,82,82,0.05)",
-                border: `1px solid ${fact.supported ? "rgba(0,230,118,0.15)" : "rgba(255,82,82,0.15)"}`,
-              }}>
-              <span style={{ color: fact.supported ? "#00e676" : "#ff5252" }} className="mt-0.5 flex-shrink-0">
-                {fact.supported ? "✓" : "⚠"}
-              </span>
-              <p className="text-sm leading-relaxed" style={{
-                color: fact.supported ? "#a0c0a0" : "#e0a0a0",
-                fontSize,
-              }}>
+              style={{ background: "rgba(0,230,118,0.05)", border: "1px solid rgba(0,230,118,0.15)" }}>
+              <span style={{ color: "#00e676" }} className="mt-0.5 flex-shrink-0">+</span>
+              <p className="text-sm leading-relaxed" style={{ color: "#a0c0a0", fontSize }}>
                 {fact.claim}
               </p>
             </div>

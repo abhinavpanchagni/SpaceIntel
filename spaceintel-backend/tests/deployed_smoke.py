@@ -34,13 +34,27 @@ async def check_websocket(token):
         async with websockets.connect(url, additional_headers=headers, open_timeout=15) as ws:
             await ws.send(__import__("json").dumps({"question": "When did the Chandrayaan 3 mission land?", "token": token, "filename": filename}))
             types = []
+            final = None
             for _ in range(300):
                 message = __import__("json").loads(await asyncio.wait_for(ws.recv(), timeout=90))
                 types.append(message.get("type"))
                 if message.get("type") in {"done", "error"}:
+                    final = message
                     break
             assert "done" in types, f"WebSocket did not finish: {types[-3:]}"
+            assert final and all(item.get("supported") for item in final.get("fact_check", []))
             print("websocket", "streamed" if "token" in types else "answered", "done")
+            await ws.send(__import__("json").dumps({"question": "What was the Chandrayaan 3 launch budget?", "token": token, "filename": filename}))
+            text_parts = []
+            for _ in range(100):
+                message = __import__("json").loads(await asyncio.wait_for(ws.recv(), timeout=90))
+                if message.get("type") in {"token", "answer"}:
+                    text_parts.append(message.get("content", ""))
+                if message.get("type") == "done":
+                    assert not message.get("sources") and not message.get("fact_check")
+                    break
+            assert "couldn't find" in "".join(text_parts)
+            print("websocket unsupported question abstains")
     except Exception as exc:
         print("websocket unavailable", type(exc).__name__, str(exc)[:100])
 
@@ -73,6 +87,9 @@ def main():
         answer = call("POST", "/query/ask", json={"question": "When did the Chandrayaan 3 mission land on the Moon?", "filename": filename}).json()
         assert "2023" in answer["answer"] and answer["sources"]
         print("rag answer and sources ok")
+        missing = call("POST", "/query/ask", json={"question": "What was the Chandrayaan 3 launch budget?", "filename": filename}).json()
+        assert not missing["sources"] and "couldn't find" in missing["answer"]
+        print("unsupported question abstains")
         summary = call("GET", f"/documents/summarize/{filename}").json()
         assert summary["summary"]
         print("summary ok")
@@ -91,6 +108,8 @@ def main():
         print("report ok")
         sessions = call("GET", "/history/sessions").json()["sessions"]
         assert sessions
+        messages = call("GET", "/history/sessions/" + answer["session_id"]).json()["messages"]
+        assert any("Document evidence:" in message["answer"] for message in messages)
         print("history ok")
         asyncio.run(check_websocket(token))
     finally:
