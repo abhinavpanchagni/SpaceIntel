@@ -168,18 +168,6 @@ export default function NewsPage() {
     [i18n.language, i18n.resolvedLanguage]
   );
 
-  const endpoints = useMemo(
-    () => ({
-      general: "https://api.spaceflightnewsapi.net/v4/articles/?limit=24&ordering=-published_at",
-      isroBoost: [
-        "https://api.spaceflightnewsapi.net/v4/articles/?limit=10&search=isro",
-        "https://api.spaceflightnewsapi.net/v4/articles/?limit=8&search=chandrayaan",
-        "https://api.spaceflightnewsapi.net/v4/articles/?limit=8&search=gaganyaan",
-        "https://api.spaceflightnewsapi.net/v4/articles/?limit=8&search=aditya",
-      ],
-    }),
-    []
-  );
   const POLL_INTERVAL_MS = 45000;
 
   useEffect(() => {
@@ -196,42 +184,23 @@ export default function NewsPage() {
     localStorage.setItem("spaceintel_news_watchlist", JSON.stringify(watchlist));
   }, [watchlist]);
 
-  const fetchEndpointArticles = useCallback(async (baseUrl, { bustCache = false } = {}) => {
-    const url = bustCache ? `${baseUrl}&_=${Date.now()}` : baseUrl;
-    const response = await fetch(url, {
+  const requestNews = useCallback(async () => {
+    const response = await fetch(`${apiUrl("/news/feed")}?refresh=${Date.now()}`, {
       headers: { Accept: "application/json" },
       cache: "no-store",
     });
 
     if (!response.ok) {
-      throw new Error("endpoint_fetch_failed");
-    }
-
-    const data = await response.json();
-    return Array.isArray(data?.results) ? data.results : [];
-  }, []);
-
-  const requestNews = useCallback(async ({ bustCache = false } = {}) => {
-    const requests = [
-      fetchEndpointArticles(endpoints.general, { bustCache }),
-      ...endpoints.isroBoost.map((url) => fetchEndpointArticles(url, { bustCache })),
-    ];
-
-    const settled = await Promise.allSettled(requests);
-    const merged = [];
-
-    settled.forEach((result) => {
-      if (result.status === "fulfilled" && Array.isArray(result.value)) {
-        merged.push(...result.value);
-      }
-    });
-
-    if (merged.length === 0) {
       throw new Error(t("news_fetch_failed"));
     }
 
-    return normalizeArticles(merged);
-  }, [endpoints, fetchEndpointArticles, t]);
+    const data = await response.json();
+    if (!Array.isArray(data?.items)) {
+      throw new Error(t("news_fetch_failed"));
+    }
+
+    return normalizeArticles(data.items);
+  }, [t]);
 
   const translateVisibleArticles = useCallback(async (visibleArticles, languageCode) => {
     if (!Array.isArray(visibleArticles) || visibleArticles.length === 0 || languageCode === "en") {
@@ -289,11 +258,11 @@ export default function NewsPage() {
   }, []);
 
   const fetchNews = useCallback(
-    async ({ withLoader = false, background = false, forceVisible = false, bustCache = false } = {}) => {
+    async ({ withLoader = false, background = false, forceVisible = false } = {}) => {
       if (withLoader) setLoading(true);
 
       try {
-        const items = await requestNews({ bustCache });
+        const items = await requestNews();
 
         if (forceVisible || !background || currentIdsRef.current.size === 0) {
           applyVisibleArticles(items);
@@ -325,7 +294,7 @@ export default function NewsPage() {
   const handleManualRefresh = async () => {
     setRefreshing(true);
     try {
-      const latestItems = await requestNews({ bustCache: true });
+      const latestItems = await requestNews();
       applyVisibleArticles(latestItems);
       setRefreshVersion((v) => v + 1);
     } catch {

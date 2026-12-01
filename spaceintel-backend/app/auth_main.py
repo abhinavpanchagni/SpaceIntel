@@ -5,10 +5,12 @@ from sqlalchemy import text
 from app.core.database import Base, engine
 from app.models import user  # Register the users table.
 from app.routes.auth import router as auth_router
+from app.routes.news import router as news_router
 
 
 app = FastAPI(title="SpaceIntel Authentication API")
 app.include_router(auth_router)
+app.include_router(news_router)
 
 
 @app.on_event("startup")
