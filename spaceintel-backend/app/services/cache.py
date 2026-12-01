@@ -1,8 +1,9 @@
 import redis
 import json
 import hashlib
+from app.core.config import settings
 
-redis_client = redis.Redis(host="localhost", port=6379, db=0, decode_responses=True)
+redis_client = redis.Redis.from_url(settings.REDIS_URL, decode_responses=True)
 CACHE_KEY_VERSION = "lang-lock-v2"
 
 # Keep internal alias so existing function calls don't break

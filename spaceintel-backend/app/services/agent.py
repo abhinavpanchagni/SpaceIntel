@@ -67,9 +67,9 @@ def retrieve_node(state: AgentState) -> AgentState:
 
 @traceable(name="rerank_chunks")
 def rerank_node(state: AgentState) -> AgentState:
-    from app.services.reranker import rerank
+    from app.services.reranker import rerank_chunks
 
-    reranked = rerank(
+    reranked = rerank_chunks(
         query=state["question"],
         chunks=state["chunks"],
         top_k=state["strategy"]["rerank_k"]
@@ -93,7 +93,7 @@ def summarize_node(state: AgentState) -> AgentState:
 
     summary = summarize_chunks(
         chunks=state["chunks"],
-        filename=state.get("filename", "document")
+        filename=state.get("filename") or "selected documents"
     )
     return {**state, "answer": summary, "sources": []}
 

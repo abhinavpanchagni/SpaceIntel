@@ -1,4 +1,5 @@
 "use client";
+import { apiUrl, wsUrl, openPdfWithAuth } from "@/lib/api";
 import { useState, useRef, useEffect } from "react";
 import Sidebar from "../components/Sidebar";
 import ReactMarkdown from "react-markdown";
@@ -122,11 +123,7 @@ function FactCheckPanel({ facts, fontSize, metaFontSize }) {
 function SourcePanel({ sources, fontSize, metaFontSize }) {
   const [expanded, setExpanded] = useState(false);
   const openPdf = (src) => {
-    const token = localStorage.getItem("token");
-    window.open(
-      `http://localhost:8000/documents/pdf/${encodeURIComponent(src.filename)}?token=${token}#page=${src.page_number}`,
-      "_blank"
-    );
+    openPdfWithAuth(src.filename, src.page_number).catch(() => window.alert("Could not open PDF"));
   };
   return (
     <div className="mt-3">
@@ -248,7 +245,7 @@ export default function ChatPage() {
         return;
       }
       const res  = await fetch(
-        `http://localhost:8000/history/sessions/${id}`,
+        apiUrl(`/history/sessions/${id}`),
         { headers: { Authorization: `Bearer ${token}` } }
       );
 
@@ -337,7 +334,7 @@ export default function ChatPage() {
     let isUnmounted = false;
     const connect = () => {
       if (isUnmounted) return;
-      ws = new WebSocket("ws://localhost:8000/ws/ask");
+      ws = new WebSocket(wsUrl("/ws/ask"));
       ws.onopen = () => { wsRef.current = ws; };
       ws.onmessage = (event) => {
         const data = JSON.parse(event.data);
@@ -386,10 +383,22 @@ export default function ChatPage() {
           // Refresh sidebar for non-streaming/guardrail answers as well.
           window.dispatchEvent(new CustomEvent("spaceintel:session-updated"));
         }
+        if (data.type === "error") {
+          setMessages((prev) => [...prev, {
+            role: "bot", content: data.content,
+            streaming: false, sources: [], facts: [],
+          }]);
+          setCurrentStrategy(null);
+          setLoading(false);
+          if (data.content?.startsWith("Authentication required")) {
+            localStorage.removeItem("token");
+            localStorage.removeItem("user");
+          }
+        }
       };
       ws.onclose = () => {
         wsRef.current = null;
-        if (!isUnmounted) reconnectTimeout = setTimeout(connect, 3000);
+        if (!isUnmounted && localStorage.getItem("token")) reconnectTimeout = setTimeout(connect, 3000);
       };
       ws.onerror = () => { setLoading(false); ws.close(); };
     };
@@ -424,11 +433,12 @@ export default function ChatPage() {
   const exportReport = async () => {
     if (messages.length === 0) return;
     try {
-      const res = await fetch("http://localhost:8000/documents/export-report", {
+      const res = await fetch(apiUrl("/documents/export-report"), {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${localStorage.getItem("token")}` },
         body: JSON.stringify({ messages }),
       });
+      if (!res.ok) throw new Error("Report export failed");
       const blob = await res.blob();
       const url  = URL.createObjectURL(blob);
       const a    = document.createElement("a");

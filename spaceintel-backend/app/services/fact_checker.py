@@ -46,10 +46,10 @@ Verdict:"""
     try:
         response = llm.invoke(prompt)
         verdict = response.content.strip().upper()
-        supported = "SUPPORTED" in verdict
+        supported = verdict == "SUPPORTED"
         return {"claim": claim, "supported": supported}
     except Exception:
-        return {"claim": claim, "supported": True}
+        return {"claim": claim, "supported": False}
 
 @traceable(name="fact_check_answer")
 def fact_check_answer(answer: str, chunks: list) -> list:

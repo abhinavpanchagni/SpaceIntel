@@ -2,6 +2,7 @@
 import { useEffect, useState, useCallback } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import { useTranslation } from 'react-i18next';
+import { apiUrl } from '@/lib/api';
 
 export default function Sidebar({ layout = 'futuristic' }) {
   const [sessions, setSessions]       = useState([]);
@@ -29,7 +30,7 @@ export default function Sidebar({ layout = 'futuristic' }) {
         setSessions([]);
         return;
       }
-      const res  = await fetch('http://localhost:8000/history/sessions', {
+      const res  = await fetch(apiUrl('/history/sessions'), {
         headers: { Authorization: `Bearer ${token}` }
       });
 
@@ -101,20 +102,17 @@ export default function Sidebar({ layout = 'futuristic' }) {
       }
 
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 3500);
+      const timeoutId = setTimeout(() => controller.abort(), 10000);
 
       try {
-        const res = await fetch('http://localhost:8000/', {
+        const res = await fetch(apiUrl('/health'), {
           method: 'GET',
           cache: 'no-store',
           signal: controller.signal,
         });
 
-        if (!res.ok) {
-          throw new Error('Network probe failed');
-        }
-
-        resolveNetworkStatus();
+        if (res.ok) resolveNetworkStatus();
+        else setNetworkStatus('degraded');
       } catch {
         setNetworkStatus('offline');
       } finally {
@@ -123,7 +121,7 @@ export default function Sidebar({ layout = 'futuristic' }) {
     };
 
     probeConnection();
-    const probeInterval = setInterval(probeConnection, 10000);
+    const probeInterval = setInterval(probeConnection, 20000);
 
     const connection = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
     window.addEventListener('online', probeConnection);
@@ -142,8 +140,9 @@ export default function Sidebar({ layout = 'futuristic' }) {
     };
   }, []);
 
-  const indicatorColor = '#00e676';
-  const indicatorGlow = '0 0 8px rgba(0,230,118,0.85)';
+  const indicatorColor = networkStatus === 'offline' ? '#ff5252'
+    : networkStatus === 'degraded' ? '#ffb74d' : '#00e676';
+  const indicatorGlow = `0 0 8px ${indicatorColor}`;
 
   function newChat() {
     const id = crypto.randomUUID();
@@ -182,7 +181,7 @@ export default function Sidebar({ layout = 'futuristic' }) {
 
       await Promise.all(
         idsToDelete.map((sessionId) =>
-          fetch(`http://localhost:8000/history/sessions/${sessionId}`, {
+          fetch(apiUrl(`/history/sessions/${sessionId}`), {
             method: 'DELETE',
             headers: { Authorization: `Bearer ${token}` },
           })
@@ -216,7 +215,7 @@ export default function Sidebar({ layout = 'futuristic' }) {
       const token = localStorage.getItem('token');
       if (!token) return;
       setRenamingSession(session.session_id);
-      const res = await fetch(`http://localhost:8000/history/sessions/${session.session_id}/title`, {
+      const res = await fetch(apiUrl(`/history/sessions/${session.session_id}/title`), {
         method: 'PATCH',
         headers: {
           Authorization: `Bearer ${token}`,
@@ -239,7 +238,7 @@ export default function Sidebar({ layout = 'futuristic' }) {
       if (!token) return;
       const nextPinned = !session.pinned;
       setPinningSession(session.session_id);
-      const res = await fetch(`http://localhost:8000/history/sessions/${session.session_id}/pin`, {
+      const res = await fetch(apiUrl(`/history/sessions/${session.session_id}/pin`), {
         method: 'PATCH',
         headers: {
           Authorization: `Bearer ${token}`,
@@ -363,7 +362,8 @@ export default function Sidebar({ layout = 'futuristic' }) {
           </span>
         </div>
         <div
-          title={t('nav_settings')}
+          title={networkStatus === 'offline' ? 'API unavailable'
+            : networkStatus === 'degraded' ? 'API dependencies unavailable' : 'API available'}
           style={{
             width: '8px',
             height: '8px',

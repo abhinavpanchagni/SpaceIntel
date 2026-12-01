@@ -1,6 +1,7 @@
 "use client";
 import { useState, useEffect, useRef, useCallback } from "react";
 import axios from "axios";
+import { apiUrl, openPdfWithAuth } from "@/lib/api";
 import Sidebar from "../components/Sidebar";
 import { useTranslation } from "react-i18next";
 
@@ -58,6 +59,7 @@ export default function LibraryPage() {
   const [comparing, setComparing] = useState(false);
   const [compareResult, setCompareResult] = useState(null);
   const [selected, setSelected] = useState([]);
+  const [listError, setListError] = useState(false);
   const { t } = useTranslation();
 
   const getToken = () => localStorage.getItem("token");
@@ -77,20 +79,17 @@ export default function LibraryPage() {
   };
 
   const openPdf = (filename) => {
-    const token = getToken();
-    window.open(
-      `http://localhost:8000/documents/pdf/${encodeURIComponent(filename)}?token=${token}`,
-      "_blank"
-    );
+    openPdfWithAuth(filename).catch(() => alert(t("library_open_failed", "Could not open PDF")));
   };
 
   const fetchDocs = useCallback(async () => {
     try {
       const token = getToken();
       const headers = token ? { Authorization: `Bearer ${token}` } : {};
-      const res = await axios.get("http://localhost:8000/documents/list", { headers });
+      const res = await axios.get(apiUrl("/documents/list"), { headers });
       setDocs(res.data);
-    } catch { setDocs([]); }
+      setListError(false);
+    } catch { setDocs([]); setListError(true); }
     finally { setLoading(false); }
   }, []);
 
@@ -100,7 +99,7 @@ export default function LibraryPage() {
     if (!confirm(`${t("library_delete")} ${filename}?`)) return;
     setDeleting(filename);
     try {
-      await axios.delete(`http://localhost:8000/documents/delete/${encodeURIComponent(filename)}`, { headers: authHeader() });
+      await axios.delete(apiUrl(`/documents/delete/${encodeURIComponent(filename)}`), { headers: authHeader() });
       setDocs((prev) => prev.filter((d) => d.filename !== filename));
       if (summary?.filename === filename) setSummary(null);
       setSelected((prev) => prev.filter((f) => f !== filename));
@@ -112,12 +111,13 @@ export default function LibraryPage() {
     setSummarizing(filename); setSummary(null); setCompareResult(null);
     try {
       const res = await axios.get(
-        `http://localhost:8000/documents/summarize/${encodeURIComponent(filename)}`,
+        apiUrl(`/documents/summarize/${encodeURIComponent(filename)}`),
         {
           headers: authHeader(),
           params: { language: getPreferredLanguage() },
         }
       );
+      if (res.data?.error) throw new Error(res.data.error);
       setSummary(res.data);
     } catch { alert(t("library_summarize_failed")); }
     finally { setSummarizing(null); }
@@ -135,7 +135,7 @@ export default function LibraryPage() {
     setComparing(true); setCompareResult(null); setSummary(null);
     try {
       const res = await axios.post(
-        "http://localhost:8000/documents/compare",
+        apiUrl("/documents/compare"),
         {
           filename1: selected[0],
           filename2: selected[1],
@@ -143,6 +143,7 @@ export default function LibraryPage() {
         },
         { headers: authHeader() }
       );
+      if (res.data?.error) throw new Error(res.data.error);
       setCompareResult(res.data);
     } catch { alert(t("library_compare_failed")); }
     finally { setComparing(false); }
@@ -217,6 +218,11 @@ export default function LibraryPage() {
                     style={{ background: "rgba(0,212,255,0.6)", animation: `pulse 1s infinite ${i * 0.2}s` }} />
                 ))}
               </div>
+            </div>
+          ) : listError ? (
+            <div className="rounded-2xl p-16 text-center text-red-300">
+              {t("library_load_failed", "Could not load documents. Check your connection and sign in again.")}
+              <button onClick={fetchDocs} className="block mx-auto mt-4 text-cyan-400">{t("retry", "Retry")}</button>
             </div>
           ) : docs.length === 0 ? (
             <div className="rounded-2xl p-16 text-center"

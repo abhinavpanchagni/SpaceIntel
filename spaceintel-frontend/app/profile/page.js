@@ -2,6 +2,7 @@
 import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import axios from "axios";
+import { apiUrl, openPdfWithAuth } from "@/lib/api";
 import { useTranslation } from "react-i18next";
 import { useLanguage } from "../../context/LanguageContext";
 import LanguageSelector from "../components/LanguageSelector";
@@ -81,11 +82,7 @@ export default function ProfilePage() {
   const getToken = () => localStorage.getItem("token");
 
   const openPdf = (filename) => {
-    const token = getToken();
-    window.open(
-      `http://localhost:8000/documents/pdf/${encodeURIComponent(filename)}?token=${token}`,
-      "_blank"
-    );
+    openPdfWithAuth(filename).catch(() => alert(t("library_open_failed", "Could not open PDF")));
   };
 
   useEffect(() => {
@@ -119,7 +116,7 @@ export default function ProfilePage() {
 
     const token = getToken();
     const headers = token ? { Authorization: `Bearer ${token}` } : {};
-    axios.get("http://localhost:8000/documents/list", { headers })
+    axios.get(apiUrl("/documents/list"), { headers })
       .then(res => setDocs(res.data))
       .catch(() => setDocs([]));
   }, []);

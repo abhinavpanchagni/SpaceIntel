@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { apiUrl } from "@/lib/api";
 import { useRouter } from "next/navigation";
 import { useTranslation } from "react-i18next";
 
@@ -26,7 +27,7 @@ export default function RegisterPage() {
     }
     setLoading(true);
     try {
-      const res = await fetch("http://localhost:8000/auth/register", {
+      const res = await fetch(apiUrl("/auth/register"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ username: name, email, password }),

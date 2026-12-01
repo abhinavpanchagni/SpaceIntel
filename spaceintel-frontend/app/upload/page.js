@@ -1,6 +1,7 @@
 "use client";
 import { useState, useRef, useEffect } from "react";
 import axios from "axios";
+import { apiUrl } from "@/lib/api";
 import Sidebar from "../components/Sidebar";
 import { useTranslation } from "react-i18next";
 
@@ -65,13 +66,13 @@ export default function UploadPage() {
     const formData = new FormData();
     formData.append("file", file);
     try {
-      const res = await axios.post("http://localhost:8000/documents/upload", formData, {
+      const res = await axios.post(apiUrl("/documents/upload"), formData, {
         headers: {
           "Content-Type": "multipart/form-data",
           "Authorization": `Bearer ${getToken()}`,
         },
         onUploadProgress: (e) => {
-          const pct = Math.round((e.loaded * 100) / e.total);
+          const pct = e.total ? Math.round((e.loaded * 100) / e.total) : 0;
           setProgress(pct);
           setStatus(pct < 100 ? `${t("upload_uploading")} ${pct}%` : t("upload_processing"));
         },

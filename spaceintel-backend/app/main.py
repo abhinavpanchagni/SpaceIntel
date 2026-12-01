@@ -1,16 +1,14 @@
-import os
-
-os.environ["LANGCHAIN_TRACING_V2"] = "true"
-os.environ["LANGCHAIN_ENDPOINT"] = "https://api.smith.langchain.com"
-if os.getenv("LANGCHAIN_API_KEY"):
-    os.environ["LANGCHAIN_API_KEY"] = os.getenv("LANGCHAIN_API_KEY")
-os.environ["LANGCHAIN_PROJECT"] = "spaceintel"
-
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from sqlalchemy import text
 from app.core.database import Base, engine
+from app.core.config import settings
+from app.models import user, chat_history  # Register both tables before create_all.
 from app.routes import auth, documents, query, stream
 from app.routes.history import router as history_router
+from app.services.cache import redis_client
+from app.services.vector_store import client as qdrant_client
 
 
 Base.metadata.create_all(bind=engine)
@@ -19,7 +17,7 @@ app = FastAPI(title="SpaceIntel API")
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000"],
+    allow_origins=[origin.strip() for origin in settings.CORS_ORIGINS.split(",") if origin.strip()],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -34,3 +32,26 @@ app.include_router(history_router)
 @app.get("/")
 def root():
     return {"message": "SpaceIntel API is running"}
+
+
+@app.get("/health")
+def health():
+    services = {}
+    try:
+        with engine.connect() as connection:
+            connection.execute(text("SELECT 1"))
+        services["database"] = "ok"
+    except Exception:
+        services["database"] = "unavailable"
+    try:
+        redis_client.ping()
+        services["redis"] = "ok"
+    except Exception:
+        services["redis"] = "unavailable"
+    try:
+        qdrant_client.get_collections()
+        services["qdrant"] = "ok"
+    except Exception:
+        services["qdrant"] = "unavailable"
+    ready = all(value == "ok" for value in services.values())
+    return JSONResponse({"status": "ok" if ready else "degraded", "services": services}, status_code=200 if ready else 503)

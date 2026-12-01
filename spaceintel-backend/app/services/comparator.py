@@ -32,10 +32,11 @@ def get_language_instruction(preferred_language: str = "en") -> str:
     return LANGUAGE_INSTRUCTIONS.get(key, LANGUAGE_INSTRUCTIONS["en"])
 
 def get_document_chunks(filename: str, user_id: str = None, limit: int = 20) -> list:
+    if not user_id:
+        return []
     try:
         must_conditions = [FieldCondition(key="filename", match=MatchValue(value=filename))]
-        if user_id:
-            must_conditions.append(FieldCondition(key="user_id", match=MatchValue(value=user_id)))
+        must_conditions.append(FieldCondition(key="user_id", match=MatchValue(value=user_id)))
 
         results = client.scroll(
             collection_name=COLLECTION_NAME,
@@ -47,6 +48,22 @@ def get_document_chunks(filename: str, user_id: str = None, limit: int = 20) -> 
         return [r.payload["text"] for r in results[0]]
     except Exception:
         return []
+
+
+def compare_chunks(query: str, chunks: list) -> str:
+    if not chunks:
+        return "No relevant documents found. Please upload space research documents first."
+    context = "\n\n".join(
+        f"[{item['chunk'].get('filename', 'unknown.pdf')}, Page {item['chunk']['page_number']}]: {item['chunk']['text']}"
+        for item in chunks[:15]
+    )
+    response = llm.invoke(
+        "Compare the space research information below in response to the question. "
+        "State similarities, differences, and which source supports each point. "
+        "Use only the supplied excerpts.\n\n"
+        f"Question: {query}\n\n{context}"
+    )
+    return response.content
 
 def compare_documents(filename1: str, filename2: str, user_id: str = None, language: str = "en") -> dict:
     chunks1 = get_document_chunks(filename1, user_id=user_id)

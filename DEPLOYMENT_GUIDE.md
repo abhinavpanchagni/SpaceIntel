@@ -62,6 +62,9 @@ source venv/bin/activate
 # Install dependencies
 pip install -r requirements.txt
 
+# Copy the example configuration and set your secret and API keys
+cp .env.example .env
+
 # Run backend
 python -m uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ```
@@ -78,6 +81,9 @@ cd spaceintel-frontend
 
 # Install dependencies
 npm install
+
+# Set NEXT_PUBLIC_API_URL if the API is hosted elsewhere
+cp .env.example .env.local
 
 # Run development server
 npm run dev

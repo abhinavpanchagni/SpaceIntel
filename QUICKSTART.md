@@ -50,6 +50,7 @@ venv\Scripts\activate
 source venv/bin/activate
 
 pip install -r requirements.txt
+cp .env.example .env  # then set SECRET_KEY, GROQ_API_KEY, and COHERE_API_KEY
 python -m uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ```
 

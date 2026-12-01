@@ -1,6 +1,6 @@
 import json
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Optional
 from app.services.cache import redis_client
 from app.core.database import SessionLocal
@@ -10,6 +10,10 @@ HISTORY_TTL = 3600
 MAX_TURNS = 6
 LEGACY_SESSION_ID = "__legacy__"
 PINNED_TTL = 60 * 60 * 24 * 30
+
+
+def _isoformat(value):
+    return value.isoformat() if hasattr(value, "isoformat") else str(value) if value else None
 
 
 def _pinned_key(user_id: str) -> str:
@@ -104,7 +108,7 @@ def get_history(user_id: str, session_id: Optional[str] = None) -> list:
                     SELECT question, answer FROM chat_history
                     WHERE user_id = :user_id
                       AND (session_id IS NULL OR session_id = :legacy_session_id)
-                    ORDER BY created_at ASC
+                    ORDER BY created_at DESC
                     LIMIT :limit
                     """
                 ), {
@@ -117,7 +121,7 @@ def get_history(user_id: str, session_id: Optional[str] = None) -> list:
                     """
                     SELECT question, answer FROM chat_history
                     WHERE user_id = :user_id AND session_id = :session_id
-                    ORDER BY created_at ASC
+                    ORDER BY created_at DESC
                     LIMIT :limit
                     """
                 ), {"user_id": user_id, "session_id": session_id, "limit": MAX_TURNS}).fetchall()
@@ -133,7 +137,10 @@ def get_history(user_id: str, session_id: Optional[str] = None) -> list:
         db.close()
 
         history = [{"question": r[0], "answer": r[1]} for r in reversed(result)]
-        redis_client.setex(cache_key, HISTORY_TTL, json.dumps(history))
+        try:
+            redis_client.setex(cache_key, HISTORY_TTL, json.dumps(history))
+        except Exception as e:
+            print(f"[memory] redis cache error: {e}")
         return history
     except Exception as e:
         print(f"[memory] get_history error: {e}")
@@ -143,17 +150,14 @@ def save_turn(user_id: str, question: str, answer: str, session_id: Optional[str
     cache_key = f"history:{user_id}:{session_id}" if session_id else f"history:{user_id}"
 
     try:
-        history = get_history(user_id, session_id)
-        history.append({"question": question, "answer": answer})
-        if len(history) > MAX_TURNS:
-            history = history[-MAX_TURNS:]
-        redis_client.setex(cache_key, HISTORY_TTL, json.dumps(history))
-    except Exception as e:
-        print(f"[memory] redis save error: {e}")
-
-    try:
         db = SessionLocal()
         title = question[:100] if question else "New Chat"
+        if session_id:
+            previous = db.execute(text(
+                "SELECT title FROM chat_history WHERE user_id = :user_id AND session_id = :session_id ORDER BY created_at ASC LIMIT 1"
+            ), {"user_id": user_id, "session_id": session_id}).scalar()
+            if previous:
+                title = previous
         db.execute(text(
             """
             INSERT INTO chat_history (user_id, question, answer, created_at, session_id, title)
@@ -162,8 +166,8 @@ def save_turn(user_id: str, question: str, answer: str, session_id: Optional[str
         ), {
             "user_id":    user_id,
             "question":   question,
-            "answer":     answer[:2000],
-            "created_at": datetime.utcnow(),
+            "answer":     answer,
+            "created_at": datetime.now(timezone.utc),
             "session_id": session_id,
             "title":      title
         })
@@ -172,6 +176,14 @@ def save_turn(user_id: str, question: str, answer: str, session_id: Optional[str
         print(f"[memory] saved turn for user={user_id} session={session_id}")
     except Exception as e:
         print(f"[memory] postgres save error: {e}")
+        return False
+
+    try:
+        redis_client.delete(cache_key)
+        redis_client.delete(f"history:{user_id}")
+    except Exception as e:
+        print(f"[memory] redis invalidation error: {e}")
+    return True
 
 def get_sessions(user_id: str) -> list:
     try:
@@ -179,13 +191,14 @@ def get_sessions(user_id: str) -> list:
         db = SessionLocal()
         result = db.execute(text(
             """
-            SELECT DISTINCT ON (session_id)
-                session_id,
-                title,
-                created_at
-            FROM chat_history
-            WHERE user_id = :user_id
-            ORDER BY session_id, created_at DESC
+            SELECT session_id, title, created_at
+            FROM (
+                SELECT session_id, title, created_at,
+                       ROW_NUMBER() OVER (PARTITION BY session_id ORDER BY created_at DESC) AS row_num
+                FROM chat_history
+                WHERE user_id = :user_id
+            ) recent
+            WHERE row_num = 1
             """
         ), {"user_id": user_id}).fetchall()
         db.close()
@@ -196,7 +209,7 @@ def get_sessions(user_id: str) -> list:
             sessions.append({
                 "session_id": session_id,
                 "title": r[1] or "New Chat",
-                "created_at": r[2].isoformat() if r[2] else None,
+                "created_at": _isoformat(r[2]),
                 "pinned": session_id in pinned_sessions,
             })
 
@@ -235,7 +248,7 @@ def get_session_messages(user_id: str, session_id: str) -> list:
             {
                 "question":   r[0],
                 "answer":     r[1],
-                "created_at": r[2].isoformat() if r[2] else None
+                "created_at": _isoformat(r[2])
             }
             for r in result
         ]

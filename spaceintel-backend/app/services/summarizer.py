@@ -32,10 +32,11 @@ def get_language_instruction(preferred_language: str = "en") -> str:
     return LANGUAGE_INSTRUCTIONS.get(key, LANGUAGE_INSTRUCTIONS["en"])
 
 def get_document_chunks(filename: str, user_id: str = None, limit: int = 50) -> list:
+    if not user_id:
+        return []
     try:
         must_conditions = [FieldCondition(key="filename", match=MatchValue(value=filename))]
-        if user_id:
-            must_conditions.append(FieldCondition(key="user_id", match=MatchValue(value=user_id)))
+        must_conditions.append(FieldCondition(key="user_id", match=MatchValue(value=user_id)))
 
         results = client.scroll(
             collection_name=COLLECTION_NAME,
@@ -47,6 +48,21 @@ def get_document_chunks(filename: str, user_id: str = None, limit: int = 50) -> 
         return [r.payload["text"] for r in results[0]]
     except Exception:
         return []
+
+
+def summarize_chunks(chunks: list, filename: str = "selected documents") -> str:
+    if not chunks:
+        return "No relevant documents found. Please upload space research documents first."
+    context = "\n\n".join(
+        f"[{item['chunk'].get('filename', filename)}, Page {item['chunk']['page_number']}]: {item['chunk']['text']}"
+        for item in chunks[:15]
+    )
+    response = llm.invoke(
+        "Summarize the following space research document excerpts. "
+        "Cover the objective, key findings, missions, technologies, and conclusion. "
+        "Use only the supplied excerpts.\n\n" + context
+    )
+    return response.content
 
 def summarize_document(filename: str, user_id: str = None, language: str = "en") -> dict:
     chunks = get_document_chunks(filename, user_id=user_id)

@@ -58,8 +58,8 @@ SPACE_TOPIC_GUARDRAIL_MESSAGES = {
 def is_clean_text(text: str) -> bool:
     if not text.strip():
         return False
-    non_ascii = sum(1 for c in text if ord(c) > 127)
-    return (non_ascii / len(text)) < 0.3
+    readable = sum(1 for char in text if char.isprintable() or char in "\n\t")
+    return readable / len(text) >= 0.9 and "\ufffd" not in text
 
 
 def normalize_output_language(preferred_language: str = "en") -> str:
@@ -314,6 +314,9 @@ async def websocket_ask(websocket: WebSocket):
         while True:
             data = await websocket.receive_text()
             payload  = json.loads(data)
+            if not isinstance(payload, dict):
+                await websocket.send_text(json.dumps({"type": "answer", "content": "Invalid request."}))
+                continue
             question = payload.get("question", "").strip()
             token    = payload.get("token", "")
             filename = payload.get("filename")
@@ -321,12 +324,12 @@ async def websocket_ask(websocket: WebSocket):
             response_length = payload.get("response_length", "balanced")
             preferred_language = normalize_output_language(payload.get("language", "en"))
 
-            # Extract user_id from JWT
-            user_id = None
-            if token:
-                decoded = decode_token(token)
-                if decoded:
-                    user_id = decoded.get("sub")
+            decoded = decode_token(token) if token else None
+            user_id = decoded.get("sub") if decoded else None
+            if not user_id:
+                await websocket.send_text(json.dumps({"type": "error", "content": "Authentication required. Please sign in again."}))
+                await websocket.close(code=1008)
+                return
 
             if user_id and not session_id:
                 session_id = generate_session_id()
@@ -335,8 +338,7 @@ async def websocket_ask(websocket: WebSocket):
             chat_history = get_history(user_id, session_id=session_id) if user_id else []
 
             # Per-user rate limiting
-            rate_key = user_id or websocket.client.host
-            if not check_rate_limit(user_id=rate_key):
+            if not check_rate_limit(user_id=user_id):
                 await websocket.send_text(json.dumps({
                     "type": "answer",
                     "content": "Rate limit exceeded. Please wait a moment before asking again."
@@ -402,7 +404,7 @@ async def websocket_ask(websocket: WebSocket):
             }))
 
             # Retrieve + rerank
-            raw_chunks      = hybrid_search(question, top_k=strategy["top_k"], user_id=user_id)
+            raw_chunks      = hybrid_search(question, top_k=strategy["top_k"], user_id=user_id, filename=filename)
             relevant_chunks = rerank_chunks(question, raw_chunks, top_k=strategy["rerank_k"])
 
             sources = [
@@ -512,3 +514,6 @@ async def websocket_ask(websocket: WebSocket):
 
     except WebSocketDisconnect:
         pass
+    except Exception:
+        await websocket.send_text(json.dumps({"type": "error", "content": "Unable to complete the request. Please try again."}))
+        await websocket.close(code=1011)

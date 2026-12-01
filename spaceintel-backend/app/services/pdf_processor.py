@@ -4,23 +4,23 @@ from PIL import Image
 from pdf2image import convert_from_bytes
 import io
 import re
+from app.core.config import settings
 
-# Set paths
-pytesseract.pytesseract.tesseract_cmd = r"C:\Program Files\Tesseract-OCR\tesseract.exe"
-POPPLER_PATH = r"C:\Users\PANATCHTS\Downloads\Release-25.12.0-0\poppler-25.12.0\Library\bin"
+if settings.TESSERACT_CMD:
+    pytesseract.pytesseract.tesseract_cmd = settings.TESSERACT_CMD
 
 def is_clean_text(text: str) -> bool:
     if not text or len(text.strip()) < 20:
         return False
-    non_ascii = sum(1 for c in text if ord(c) > 127)
-    return (non_ascii / len(text)) < 0.3
+    readable = sum(1 for char in text if char.isprintable() or char in "\n\t")
+    return readable / len(text) >= 0.9 and "\ufffd" not in text
 
 def extract_text_with_ocr(pdf_bytes: bytes) -> list:
     try:
         images = convert_from_bytes(
             pdf_bytes,
             dpi=200,
-            poppler_path=POPPLER_PATH
+            poppler_path=settings.POPPLER_PATH or None
         )
         pages = []
         for i, image in enumerate(images):

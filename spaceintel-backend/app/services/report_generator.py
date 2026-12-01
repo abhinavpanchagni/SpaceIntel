@@ -1,4 +1,5 @@
 from fpdf import FPDF
+from fpdf.enums import XPos, YPos
 import re
 import os
 from datetime import datetime
@@ -40,13 +41,13 @@ def generate_chat_report(messages: list, title: str = "SpaceIntel Research Repor
     pdf.set_y(10)
     pdf.set_font("NotoSans", "B", 22)
     pdf.set_text_color(0, 212, 255)
-    pdf.cell(0, 12, "SPACEINTEL", align="C", ln=True)
+    pdf.cell(0, 12, "SPACEINTEL", align="C", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
     pdf.set_font("NotoSans", "", 9)
     pdf.set_text_color(0, 150, 180)
-    pdf.cell(0, 6, "AI-POWERED SPACE RESEARCH ASSISTANT", align="C", ln=True)
+    pdf.cell(0, 6, "AI-POWERED SPACE RESEARCH ASSISTANT", align="C", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
     pdf.set_font("NotoSans", "", 8)
     pdf.set_text_color(100, 100, 130)
-    pdf.cell(0, 6, f"Generated: {datetime.now().strftime('%B %d, %Y at %H:%M')}", align="C", ln=True)
+    pdf.cell(0, 6, f"Generated: {datetime.now().strftime('%B %d, %Y at %H:%M')}", align="C", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
 
     pdf.set_y(47)
     pdf.set_draw_color(0, 212, 255)
@@ -95,14 +96,14 @@ def generate_chat_report(messages: list, title: str = "SpaceIntel Research Repor
         if clean_sources:
             pdf.set_font("NotoSans", "B", 9)
             pdf.set_text_color(100, 70, 170)
-            pdf.cell(170, 5, "SOURCES:", ln=True)
+            pdf.cell(170, 5, "SOURCES:", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
             pdf.set_font("NotoSans", "", 9)
             pdf.set_text_color(80, 80, 110)
             for src in clean_sources[:3]:
                 filename = str(src.get('filename', ''))[:50]
                 page = src.get('page_number', '?')
                 src_text = f"Page {page} - {filename}"
-                pdf.cell(170, 5, src_text, ln=True)
+                pdf.cell(170, 5, src_text, new_x=XPos.LMARGIN, new_y=YPos.NEXT)
 
         pdf.ln(3)
         pdf.set_draw_color(220, 220, 235)

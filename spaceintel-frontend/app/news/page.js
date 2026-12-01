@@ -1,4 +1,5 @@
 "use client";
+import { apiUrl } from "@/lib/api";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Sidebar from "../components/Sidebar";
 import { useTranslation } from "react-i18next";
@@ -247,7 +248,7 @@ export default function NewsPage() {
         })),
       };
 
-      const response = await fetch("http://localhost:8000/news/translate", {
+      const response = await fetch(apiUrl("/news/translate"), {
         method: "POST",
         headers: {
           "Content-Type": "application/json",

@@ -262,18 +262,14 @@ This starts PostgreSQL, Redis, and Qdrant.
 
 ### 2. Create backend env file
 
-Create `spaceintel-backend/.env`:
+Copy `spaceintel-backend/.env.example` to `spaceintel-backend/.env` and replace the secret and API key placeholders:
 
 ```env
 DATABASE_URL=postgresql://spaceintel:secret@localhost:5432/spaceintel_db
 REDIS_URL=redis://localhost:6379/0
-SECRET_KEY=replace_with_a_strong_secret
+QDRANT_URL=http://localhost:6333
+CORS_ORIGINS=http://localhost:3000
 
-OPENAI_API_KEY=your_openai_key
-GROQ_API_KEY=your_groq_key
-COHERE_API_KEY=your_cohere_key
-
-LANGCHAIN_API_KEY=your_langsmith_key
 LANGCHAIN_PROJECT=spaceintel
 ALGORITHM=HS256
 ACCESS_TOKEN_EXPIRE_MINUTES=30
@@ -289,12 +285,13 @@ python -m venv venv
 venv\Scripts\Activate.ps1
 
 pip install --upgrade pip
-pip install fastapi uvicorn sqlalchemy psycopg2-binary pydantic-settings python-jose passlib[bcrypt] python-multipart redis qdrant-client sentence-transformers rank-bm25 numpy pymupdf pytesseract pdf2image pillow fpdf groq cohere langchain langchain-groq langgraph langsmith
+pip install -r requirements.txt
 
 uvicorn app.main:app --reload --port 8000
 ```
 
 Backend runs at `http://localhost:8000`.
+`http://localhost:8000/health` reports database, Redis, and Qdrant readiness.
 
 ### 4. Install and run frontend
 
@@ -305,10 +302,15 @@ npm run dev
 ```
 
 Frontend runs at `http://localhost:3000`.
+Set `NEXT_PUBLIC_API_URL` in `spaceintel-frontend/.env.local` when the API is hosted elsewhere; see `.env.example`.
+
+### Run checks
+
+From `spaceintel-backend`, run `python -m unittest discover -s tests -v` for history and vector ID checks, and `python tests/smoke_api.py -v` for isolated API smoke tests. The smoke tests use a temporary SQLite database and stub external model and vector calls. From `spaceintel-frontend`, run `npm run lint` and `npm run build`.
 
 ## Current Limitations
 
-- Frontend API calls are mostly hardcoded to `localhost:8000`.
+- Previously indexed PDFs need to be uploaded again to restore chunks affected by the old point ID collisions.
 - Settings are local-storage based; no server-side profile sync yet.
 - News feed depends on external API availability.
 

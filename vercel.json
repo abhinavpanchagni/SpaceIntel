@@ -1,0 +1,21 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "services": {
+    "frontend": {
+      "root": "spaceintel-frontend",
+      "framework": "nextjs"
+    },
+    "backend": {
+      "root": "spaceintel-backend",
+      "runtime": "container",
+      "entrypoint": "Dockerfile.vercel",
+      "rewrites": [
+        { "source": "/api/:path(.*)?", "destination": "/:path" }
+      ]
+    }
+  },
+  "rewrites": [
+    { "source": "/api/:path(.*)?", "destination": { "service": "backend" } },
+    { "source": "/:path(.*)?", "destination": { "service": "frontend" } }
+  ]
+}
