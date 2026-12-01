@@ -1,5 +1,7 @@
 # SpaceIntel - Quick Start Reference
 
+The backend now uses an Upstash Vector index with hosted embeddings. Set `UPSTASH_VECTOR_REST_URL` and `UPSTASH_VECTOR_REST_TOKEN` in `spaceintel-backend/.env` before starting the API. The local Qdrant container is no longer used by the application.
+
 ## 🚀 One-Time Setup (First Time Only)
 
 ### 1. Install Prerequisites

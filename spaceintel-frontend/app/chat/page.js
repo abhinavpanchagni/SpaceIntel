@@ -406,7 +406,7 @@ export default function ChatPage() {
     return () => { isUnmounted = true; clearTimeout(reconnectTimeout); if (ws) ws.close(); };
   }, []);
 
-  const sendMessage = () => {
+  const sendMessage = async () => {
     const question = input.trim();
     if (!question || loading) return;
     setMessages((prev) => [...prev, { role: "user", content: question }]);
@@ -422,11 +422,27 @@ export default function ChatPage() {
         language: getPreferredLanguage(),
       }));
     } else {
-      setMessages((prev) => [...prev, {
-        role: "bot", content: t("chat_connection_error"),
-        streaming: false, sources: [], facts: [],
-      }]);
-      setLoading(false);
+      try {
+        const response = await fetch(apiUrl("/query/ask"), {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${localStorage.getItem("token")}` },
+          body: JSON.stringify({ question, session_id: localStorage.getItem("session_id") }),
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.detail || t("chat_connection_error"));
+        if (data.session_id) {
+          localStorage.setItem("session_id", data.session_id);
+          setSessionId(data.session_id);
+        }
+        setMessages((prev) => [...prev, { role: "bot", content: data.answer,
+          streaming: false, sources: data.sources || [], facts: [] }]);
+        window.dispatchEvent(new CustomEvent("spaceintel:session-updated"));
+      } catch (error) {
+        setMessages((prev) => [...prev, { role: "bot", content: error.message,
+          streaming: false, sources: [], facts: [] }]);
+      } finally {
+        setLoading(false);
+      }
     }
   };
 

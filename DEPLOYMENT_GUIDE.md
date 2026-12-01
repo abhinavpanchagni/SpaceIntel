@@ -1,5 +1,7 @@
 # SpaceIntel - Deployment Guide for Friend's Laptop
 
+The current backend requires `UPSTASH_VECTOR_REST_URL` and `UPSTASH_VECTOR_REST_TOKEN` from an Upstash Vector index with an embedding model. Local Qdrant setup below is legacy and is not used by the current application.
+
 This guide explains how to run SpaceIntel on another laptop using Docker, ensuring it runs identically to your system.
 
 ## Prerequisites

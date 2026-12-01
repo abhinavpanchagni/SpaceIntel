@@ -24,10 +24,8 @@ class ApiSmokeTests(unittest.TestCase):
         os.environ["COHERE_API_KEY"] = "test-only-cohere"
 
         from app.main import app
-        from app.routes import documents
-
-        cls.manifest_path = Path(__file__).resolve().parent / f".smoke_manifest_{uuid4().hex}.json"
-        documents.MANIFEST_FILE = str(cls.manifest_path)
+        from app.core.database import Base, engine
+        Base.metadata.create_all(bind=engine)
         cls.client = TestClient(app)
 
     @classmethod
@@ -37,7 +35,6 @@ class ApiSmokeTests(unittest.TestCase):
 
         engine.dispose()
         cls.database_path.unlink(missing_ok=True)
-        cls.manifest_path.unlink(missing_ok=True)
 
     def test_auth_documents_history_and_report(self):
         self.assertEqual(self.client.get("/").status_code, 200)
@@ -64,9 +61,7 @@ class ApiSmokeTests(unittest.TestCase):
         from app.routes import documents
 
         filename = f"smoke-{uuid4().hex}.pdf"
-        file_path = Path(documents.UPLOAD_DIR) / f"1_{filename}"
-        try:
-            with patch.object(documents, "extract_text_from_pdf", return_value={
+        with patch.object(documents, "extract_text_from_pdf", return_value={
                 "pages": [{"page_number": 1, "text": "A satellite orbits Earth."}],
                 "total_pages": 1,
                 "metadata": {"agency": "NASA", "year": "2026"},
@@ -87,8 +82,6 @@ class ApiSmokeTests(unittest.TestCase):
                 self.assertEqual(deleted.status_code, 200, deleted.text)
                 removed.assert_called_once_with("1", filename)
                 self.assertEqual(self.client.get("/documents/list", headers=headers).json(), [])
-        finally:
-            file_path.unlink(missing_ok=True)
         self.assertEqual(self.client.post("/documents/compare", headers=headers, json={
             "filename1": "a.pdf", "filename2": "b.pdf",
         }).status_code, 404)

@@ -4,12 +4,14 @@ from typing import Optional
 from app.services.agent import run_agent
 from app.services.qa_service import is_space_related
 from app.core.security import get_current_user
+from app.services.memory import save_turn, generate_session_id
 
 router = APIRouter(prefix="/query", tags=["Query"])
 
 class QueryRequest(BaseModel):
     question: str
     filename: Optional[str] = None
+    session_id: Optional[str] = None
 
 @router.post("/ask")
 def ask_question(
@@ -31,4 +33,6 @@ def ask_question(
         user_id=str(current_user["id"]),
         filename=request.filename
     )
-    return result
+    session_id = request.session_id or generate_session_id()
+    save_turn(str(current_user["id"]), request.question, result["answer"], session_id=session_id)
+    return {**result, "session_id": session_id}

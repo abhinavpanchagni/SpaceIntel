@@ -1,11 +1,10 @@
 from langchain_groq import ChatGroq
 from app.core.config import settings
-from app.services.vector_store import client, COLLECTION_NAME
-from qdrant_client.models import Filter, FieldCondition, MatchValue
+from app.services.hybrid_search import get_all_chunks
 
 llm = ChatGroq(
     api_key=settings.GROQ_API_KEY,
-    model="llama-3.3-70b-versatile",
+    model=settings.GROQ_MODEL,
     temperature=0.2
 )
 
@@ -34,20 +33,7 @@ def get_language_instruction(preferred_language: str = "en") -> str:
 def get_document_chunks(filename: str, user_id: str = None, limit: int = 20) -> list:
     if not user_id:
         return []
-    try:
-        must_conditions = [FieldCondition(key="filename", match=MatchValue(value=filename))]
-        must_conditions.append(FieldCondition(key="user_id", match=MatchValue(value=user_id)))
-
-        results = client.scroll(
-            collection_name=COLLECTION_NAME,
-            scroll_filter=Filter(must=must_conditions),
-            limit=limit,
-            with_payload=True,
-            with_vectors=False
-        )
-        return [r.payload["text"] for r in results[0]]
-    except Exception:
-        return []
+    return [chunk["text"] for chunk in get_all_chunks(user_id, filename)[:limit]]
 
 
 def compare_chunks(query: str, chunks: list) -> str:

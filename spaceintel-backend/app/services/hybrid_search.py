@@ -1,42 +1,24 @@
 from rank_bm25 import BM25Okapi
 from app.services.query_rewriter import rewrite_query
-from app.services.vector_store import search_similar, client, COLLECTION_NAME
-from qdrant_client.models import Filter, FieldCondition, MatchValue
+from app.services.vector_store import search_similar
+from app.core.database import SessionLocal
+from app.models.document import Document, DocumentChunk
 import numpy as np
 
 def get_all_chunks(user_id: str, filename: str = None) -> list:
     if not user_id:
         return []
-    try:
-        conditions = [FieldCondition(key="user_id", match=MatchValue(value=user_id))]
+    with SessionLocal() as db:
+        rows = db.query(Document, DocumentChunk).join(
+            DocumentChunk, DocumentChunk.document_id == Document.id
+        ).filter(Document.user_id == user_id)
         if filename:
-            conditions.append(FieldCondition(key="filename", match=MatchValue(value=filename)))
-        points = []
-        offset = None
-        while True:
-            batch, offset = client.scroll(
-                collection_name=COLLECTION_NAME,
-                limit=256,
-                offset=offset,
-                with_payload=True,
-                with_vectors=False,
-                scroll_filter=Filter(must=conditions),
-            )
-            points.extend(batch)
-            if offset is None:
-                break
+            rows = rows.filter(Document.filename == filename)
         return [
-            {
-                "text": r.payload["text"],
-                "page_number": r.payload["page_number"],
-                "chunk_index": r.payload["chunk_index"],
-                "filename": r.payload.get("filename", "unknown.pdf"),
-                "user_id": r.payload.get("user_id", "global"),
-            }
-            for r in points
+            {"text": chunk.text, "page_number": chunk.page_number,
+             "chunk_index": chunk.chunk_index, "filename": doc.filename, "user_id": doc.user_id}
+            for doc, chunk in rows.all()
         ]
-    except Exception:
-        return []
 
 def bm25_search(query: str, chunks: list, top_k: int = 10) -> list:
     if not chunks:

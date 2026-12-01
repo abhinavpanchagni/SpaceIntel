@@ -6,7 +6,7 @@ from app.core.config import settings
 
 llm = ChatGroq(
     api_key=settings.GROQ_API_KEY,
-    model="llama-3.3-70b-versatile",
+    model=settings.GROQ_MODEL,
     temperature=0
 )
 

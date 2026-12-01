@@ -1,48 +1,36 @@
 import os
+import sys
 import unittest
 from unittest.mock import patch
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 os.environ.setdefault("DATABASE_URL", "sqlite:///:memory:")
 os.environ.setdefault("SECRET_KEY", "test-only-secret")
-os.environ.setdefault("GROQ_API_KEY", "test-only-groq")
-os.environ.setdefault("COHERE_API_KEY", "test-only-cohere")
-
-from qdrant_client import QdrantClient
 
 from app.services import vector_store
 
 
-def chunk(user_id, filename, page_number, text):
-    return {
-        "user_id": user_id,
-        "filename": filename,
-        "page_number": page_number,
-        "chunk_index": 0,
-        "text": text,
-    }
-
-
 class VectorStoreTests(unittest.TestCase):
-    def test_replace_and_delete_only_affect_owners_document(self):
-        client = QdrantClient(":memory:")
-        embed = lambda texts: [[1.0] + [0.0] * (vector_store.VECTOR_SIZE - 1) for _ in texts]
+    def test_index_and_search_keep_user_and_filename_filters(self):
+        chunks = [{"user_id": "7", "filename": "moon.pdf", "page_number": 1,
+                   "chunk_index": 0, "text": "The lunar lander touched down."}]
+        with patch.object(vector_store, "_request") as request:
+            self.assertEqual(vector_store.add_chunks_to_index(chunks), 1)
+            delete_call, upsert_call = request.call_args_list
+            self.assertEqual(delete_call.args[:2], ("DELETE", "/delete"))
+            self.assertEqual(delete_call.args[2]["filter"], "user_id = '7' AND filename = 'moon.pdf'")
+            self.assertEqual(upsert_call.args[:2], ("POST", "/upsert-data"))
+            self.assertEqual(upsert_call.args[2][0]["metadata"]["user_id"], "7")
+            self.assertEqual(upsert_call.args[2][0]["data"], chunks[0]["text"])
 
-        with patch.object(vector_store, "client", client), patch.object(vector_store, "get_embeddings", side_effect=embed):
-            vector_store.add_chunks_to_index([
-                chunk("1", "same.pdf", 1, "First page"),
-                chunk("1", "same.pdf", 2, "Second page"),
-            ])
-            vector_store.add_chunks_to_index([chunk("2", "same.pdf", 1, "Other user's page")])
-            self.assertEqual(client.count(collection_name=vector_store.COLLECTION_NAME).count, 3)
-
-            vector_store.add_chunks_to_index([chunk("1", "same.pdf", 1, "Replacement page")])
-            self.assertEqual(client.count(collection_name=vector_store.COLLECTION_NAME).count, 2)
-
-            vector_store.delete_document_vectors("1", "same.pdf")
-            self.assertEqual(client.count(collection_name=vector_store.COLLECTION_NAME).count, 1)
-            remaining, _ = client.scroll(collection_name=vector_store.COLLECTION_NAME)
-            self.assertEqual(remaining[0].payload["user_id"], "2")
-            self.assertEqual(remaining[0].payload["text"], "Other user's page")
+            request.return_value = [{"data": chunks[0]["text"], "metadata": upsert_call.args[2][0]["metadata"],
+                                     "score": 0.9}]
+            results = vector_store.search_similar("lunar landing", user_id="7", filename="moon.pdf")
+            self.assertEqual(results[0]["chunk"]["text"], chunks[0]["text"])
+            self.assertEqual(request.call_args.args[2]["filter"], "user_id = '7' AND filename = 'moon.pdf'")
+            self.assertEqual(vector_store.search_similar("lunar landing", user_id=None), [])
 
 
 if __name__ == "__main__":

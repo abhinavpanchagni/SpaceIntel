@@ -4,16 +4,18 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from app.core.database import Base, engine
 from app.core.config import settings
-from app.models import user, chat_history  # Register both tables before create_all.
-from app.routes import auth, documents, query, stream
+from app.models import user, chat_history, document
+from app.routes import auth, documents, query, stream, news
 from app.routes.history import router as history_router
 from app.services.cache import redis_client
-from app.services.vector_store import client as qdrant_client
+from app.services.vector_store import vector_health
 
-
-Base.metadata.create_all(bind=engine)
 
 app = FastAPI(title="SpaceIntel API")
+
+@app.on_event("startup")
+def create_tables():
+    Base.metadata.create_all(bind=engine)
 
 app.add_middleware(
     CORSMiddleware,
@@ -24,6 +26,7 @@ app.add_middleware(
 )
 
 app.include_router(auth.router)
+app.include_router(news.router)
 app.include_router(documents.router)
 app.include_router(query.router)
 app.include_router(stream.router)
@@ -49,9 +52,10 @@ def health():
     except Exception:
         services["redis"] = "unavailable"
     try:
-        qdrant_client.get_collections()
-        services["qdrant"] = "ok"
+        if not vector_health():
+            raise RuntimeError("Vector index unavailable")
+        services["vector"] = "ok"
     except Exception:
-        services["qdrant"] = "unavailable"
+        services["vector"] = "unavailable"
     ready = all(value == "ok" for value in services.values())
     return JSONResponse({"status": "ok" if ready else "degraded", "services": services}, status_code=200 if ready else 503)

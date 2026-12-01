@@ -121,7 +121,7 @@ def translate_news_items(payload: NewsTranslationRequest):
 
     try:
         completion = client.chat.completions.create(
-            model="llama-3.3-70b-versatile",
+            model=settings.GROQ_MODEL,
             messages=[{"role": "user", "content": prompt}],
             temperature=0,
             max_tokens=3200,
@@ -195,7 +195,7 @@ Answer to translate:
 
     try:
         translated = client.chat.completions.create(
-            model="llama-3.3-70b-versatile",
+            model=settings.GROQ_MODEL,
             messages=[{"role": "user", "content": translate_prompt}],
             temperature=0,
             max_tokens=max_tokens,
@@ -451,7 +451,7 @@ async def websocket_ask(websocket: WebSocket):
             full_answer = ""
             if preferred_language == "en":
                 stream = client.chat.completions.create(
-                    model="llama-3.3-70b-versatile",
+                    model=settings.GROQ_MODEL,
                     messages=[{"role": "user", "content": prompt}],
                     temperature=preferred_temperature,
                     max_tokens=max_tokens,
@@ -468,7 +468,7 @@ async def websocket_ask(websocket: WebSocket):
                         }))
             else:
                 completion = client.chat.completions.create(
-                    model="llama-3.3-70b-versatile",
+                    model=settings.GROQ_MODEL,
                     messages=[{"role": "user", "content": prompt}],
                     temperature=preferred_temperature,
                     max_tokens=max_tokens,

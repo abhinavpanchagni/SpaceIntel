@@ -35,7 +35,7 @@ Upload flow:
 3. Text is extracted from the PDF.
 4. Extracted text is chunked into retrieval-friendly segments.
 5. Chunks are tagged with metadata (user_id, filename, page number).
-6. Chunks are embedded and stored in Qdrant.
+6. Chunks are embedded and stored in Upstash Vector; PDF bytes and searchable text are persisted in PostgreSQL.
 7. Document metadata is added to manifest storage.
 
 Result:
@@ -235,7 +235,7 @@ History:
 
 - Frontend: Next.js App Router UI and state management
 - Backend: FastAPI routes + service layer
-- Retrieval: Qdrant vectors + BM25 hybrid ranking
+- Retrieval: Upstash Vector hosted embeddings + PostgreSQL backed BM25 hybrid ranking
 - Rerank: Cohere reranker
 - Generation: Groq-hosted LLM
 - Memory: Redis cache + PostgreSQL persistence
@@ -258,7 +258,7 @@ From project root:
 docker compose up -d
 ```
 
-This starts PostgreSQL, Redis, and Qdrant.
+This starts PostgreSQL and Redis locally. Create a free Upstash Vector index with an embedding model and set its REST URL and token below.
 
 ### 2. Create backend env file
 
@@ -267,7 +267,8 @@ Copy `spaceintel-backend/.env.example` to `spaceintel-backend/.env` and replace 
 ```env
 DATABASE_URL=postgresql://spaceintel:secret@localhost:5432/spaceintel_db
 REDIS_URL=redis://localhost:6379/0
-QDRANT_URL=http://localhost:6333
+UPSTASH_VECTOR_REST_URL=https://your-index.upstash.io
+UPSTASH_VECTOR_REST_TOKEN=your-vector-token
 CORS_ORIGINS=http://localhost:3000
 
 LANGCHAIN_PROJECT=spaceintel
@@ -291,7 +292,7 @@ uvicorn app.main:app --reload --port 8000
 ```
 
 Backend runs at `http://localhost:8000`.
-`http://localhost:8000/health` reports database, Redis, and Qdrant readiness.
+`http://localhost:8000/health` reports database, Redis, and vector index readiness.
 
 ### 4. Install and run frontend
 

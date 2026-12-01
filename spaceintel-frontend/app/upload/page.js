@@ -54,7 +54,8 @@ export default function UploadPage() {
   const getToken = () => localStorage.getItem("token");
 
   const handleFile = (f) => {
-    if (!f || !f.name.endsWith(".pdf")) { setError(t("upload_pdf_only")); return; }
+    if (!f || !f.name.toLowerCase().endsWith(".pdf")) { setError(t("upload_pdf_only")); return; }
+    if (f.size > 20 * 1024 * 1024) { setError("PDF exceeds the 20 MB limit"); return; }
     setFile(f); setError(null); setResult(null); setStatus(""); setProgress(0);
   };
 
@@ -63,20 +64,21 @@ export default function UploadPage() {
   const handleUpload = async () => {
     if (!file) return;
     setUploading(true); setError(null); setResult(null); setProgress(0); setStatus(t("upload_uploading"));
-    const formData = new FormData();
-    formData.append("file", file);
     try {
-      const res = await axios.post(apiUrl("/documents/upload"), formData, {
-        headers: {
-          "Content-Type": "multipart/form-data",
-          "Authorization": `Bearer ${getToken()}`,
-        },
-        onUploadProgress: (e) => {
-          const pct = e.total ? Math.round((e.loaded * 100) / e.total) : 0;
-          setProgress(pct);
-          setStatus(pct < 100 ? `${t("upload_uploading")} ${pct}%` : t("upload_processing"));
-        },
-      });
+      const headers = { Authorization: `Bearer ${getToken()}` };
+      const start = await axios.post(apiUrl("/documents/uploads"), { filename: file.name }, { headers });
+      const partSize = start.data.part_size;
+      const parts = Math.ceil(file.size / partSize);
+      for (let i = 0; i < parts; i++) {
+        const formData = new FormData();
+        formData.append("file", file.slice(i * partSize, (i + 1) * partSize), `part-${i}`);
+        await axios.put(apiUrl(`/documents/uploads/${start.data.upload_id}/parts/${i}`), formData, { headers });
+        const pct = Math.round(((i + 1) / parts) * 100);
+        setProgress(pct);
+        setStatus(pct < 100 ? `${t("upload_uploading")} ${pct}%` : t("upload_processing"));
+      }
+      const res = await axios.post(apiUrl(`/documents/uploads/${start.data.upload_id}/complete`),
+        { filename: file.name, parts }, { headers });
       setProgress(100); setStatus(t("upload_success")); setResult(res.data);
     } catch (err) {
       setError(err.response?.data?.detail || t("upload_error"));
